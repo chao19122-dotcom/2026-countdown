@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>跨年倒计时</title>
+    <!-- 引入 Tailwind CSS 进行快速样式设计 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;700;900&family=Noto+Sans+SC:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Montserrat', 'Noto Sans SC', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a; /* 深蓝背景作为兜底 */
+            overscroll-behavior: none; /* 防止手机端橡皮筋滚动效果 */
+            touch-action: manipulation; /* 优化触摸响应 */
+        }
+
+        /* 动态背景层 */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* 数字卡片样式 */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* 霓虹文字效果 */
+        .neon-text {
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5),
+                         0 0 20px rgba(255, 255, 255, 0.3),
+                         0 0 30px rgba(226, 232, 240, 0.3);
+        }
+        
+        .gold-text {
+            background: linear-gradient(to bottom, #cfc09f 22%, #634f2c 24%, #cfc09f 26%, #cfc09f 27%, #ffecb3 40%, #3a2c0f 78%); 
+            -webkit-background-clip: text; 
+            -webkit-text-fill-color: transparent; 
+            color: #fff;
+            filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.5));
+        }
+
+        /* 倒计时翻页动画微调 */
+        .timer-number {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 简单的浮动动画 */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<!-- 使用 min-h-[100dvh] 解决移动端浏览器地址栏遮挡问题 -->
+<body class="w-full min-h-[100dvh] flex items-center justify-center relative text-white selection:bg-yellow-500 selection:text-black">
+
+    <!-- 烟花 Canvas -->
+    <canvas id="canvas" class="absolute inset-0 z-0"></canvas>
+    
+    <!-- 遮罩层，让文字更清晰 -->
+    <div class="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80 z-0 pointer-events-none"></div>
+
+    <!-- 主内容区 -->
+    <main class="relative z-10 flex flex-col items-center justify-center w-full px-4 py-8 animate-float">
+        
+        <!-- 标题 -->
+        <div class="text-center mb-6 md:mb-12">
+            <p class="text-sm md:text-2xl text-blue-200 tracking-[0.3em] md:tracking-[0.5em] uppercase mb-2 font-light">Current Time</p>
+            <!-- 调整了字体大小，防止手机端换行 -->
+            <h1 class="text-6xl md:text-7xl lg:text-9xl font-black tracking-tighter">
+                <span id="target-year" class="gold-text">2026</span>
+            </h1>
+            <p class="text-lg md:text-3xl text-white/80 font-light mt-2 md:mt-4 tracking-widest">跨年倒计时</p>
+        </div>
+
+        <!-- 倒计时卡片容器 -->
+        <!-- 手机端 gap-3 更紧凑 -->
+        <div id="countdown" class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-8 w-full max-w-sm md:max-w-5xl">
+            
+            <!-- 天 -->
+            <div class="glass-card rounded-xl md:rounded-2xl p-4 md:p-8 flex flex-col items-center justify-center transform transition active:scale-95 md:hover:scale-105 duration-300">
+                <span id="days" class="text-3xl md:text-6xl lg:text-7xl font-bold timer-number text-white neon-text">00</span>
+                <span class="text-[10px] md:text-sm text-gray-400 uppercase tracking-widest mt-1 md:mt-2">Days</span>
+            </div>
+
+            <!-- 时 -->
+            <div class="glass-card rounded-xl md:rounded-2xl p-4 md:p-8 flex flex-col items-center justify-center transform transition active:scale-95 md:hover:scale-105 duration-300 delay-75">
+                <span id="hours" class="text-3xl md:text-6xl lg:text-7xl font-bold timer-number text-white neon-text">00</span>
+                <span class="text-[10px] md:text-sm text-gray-400 uppercase tracking-widest mt-1 md:mt-2">Hours</span>
+            </div>
+
+            <!-- 分 -->
+            <div class="glass-card rounded-xl md:rounded-2xl p-4 md:p-8 flex flex-col items-center justify-center transform transition active:scale-95 md:hover:scale-105 duration-300 delay-100">
+                <span id="minutes" class="text-3xl md:text-6xl lg:text-7xl font-bold timer-number text-white neon-text">00</span>
+                <span class="text-[10px] md:text-sm text-gray-400 uppercase tracking-widest mt-1 md:mt-2">Minutes</span>
+            </div>
+
+            <!-- 秒 -->
+            <div class="glass-card rounded-xl md:rounded-2xl p-4 md:p-8 flex flex-col items-center justify-center transform transition active:scale-95 md:hover:scale-105 duration-300 delay-150 relative overflow-hidden group">
+                <!-- 秒数的红色强调 -->
+                <div class="absolute inset-0 bg-red-500/10 group-hover:bg-red-500/20 transition duration-500"></div>
+                <span id="seconds" class="text-3xl md:text-6xl lg:text-7xl font-bold timer-number text-red-400 neon-text z-10">00</span>
+                <span class="text-[10px] md:text-sm text-gray-400 uppercase tracking-widest mt-1 md:mt-2 z-10">Seconds</span>
+            </div>
+        </div>
+
+        <!-- 底部祝福/语录 -->
+        <div id="message" class="mt-8 md:mt-12 text-center h-16 px-4">
+            <p class="text-sm md:text-lg text-white/60 font-light italic">"Goodbye Past, Hello Future"</p>
+        </div>
+
+    </main>
+
+    <!-- 新年快乐覆盖层 (默认隐藏) -->
+    <div id="new-year-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 opacity-0 pointer-events-none transition-opacity duration-1000 p-4">
+        <div class="text-center transform scale-50 transition-transform duration-1000" id="new-year-content">
+            <h1 class="text-4xl md:text-9xl font-black text-yellow-400 mb-4 neon-text">HAPPY NEW YEAR!</h1>
+            <p class="text-xl md:text-4xl text-white tracking-widest">2026</p>
+            <button onclick="document.getElementById('new-year-overlay').style.opacity = '0'; document.getElementById('new-year-overlay').style.pointerEvents = 'none';" class="mt-8 px-6 py-2 md:px-8 md:py-3 rounded-full border border-white/30 text-white hover:bg-white/10 active:bg-white/20 transition text-sm md:text-base">Continue Party</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 逻辑部分：倒计时与烟花
+         */
+
+        /* --- 1. 倒计时逻辑 --- */
+        const daysEl = document.getElementById('days');
+        const hoursEl = document.getElementById('hours');
+        const minutesEl = document.getElementById('minutes');
+        const secondsEl = document.getElementById('seconds');
+        const yearEl = document.getElementById('target-year');
+        const overlay = document.getElementById('new-year-overlay');
+        const overlayContent = document.getElementById('new-year-content');
+        const messageEl = document.getElementById('message');
+
+        const currentYear = new Date().getFullYear();
+        let nextYear = currentYear + 1;
+        yearEl.innerText = nextYear;
+
+        const newYearTime = new Date(`January 1, ${nextYear} 00:00:00`);
+        let fireworksIntensity = 0.05;
+
+        function updateCountdown() {
+            const currentTime = new Date();
+            const diff = newYearTime - currentTime;
+
+            if (diff <= 0) {
+                daysEl.innerText = '00';
+                hoursEl.innerText = '00';
+                minutesEl.innerText = '00';
+                secondsEl.innerText = '00';
+                if (overlay.style.opacity !== '1') {
+                    showNewYearCelebration();
+                }
+                return;
+            }
+
+            const d = Math.floor(diff / 1000 / 60 / 60 / 24);
+            const h = Math.floor(diff / 1000 / 60 / 60) % 24;
+            const m = Math.floor(diff / 1000 / 60) % 60;
+            const s = Math.floor(diff / 1000) % 60;
+
+            daysEl.innerText = d < 10 ? '0' + d : d;
+            hoursEl.innerText = h < 10 ? '0' + h : h;
+            minutesEl.innerText = m < 10 ? '0' + m : m;
+            secondsEl.innerText = s < 10 ? '0' + s : s;
+
+            if (diff < 11000) {
+                secondsEl.classList.remove('text-red-400');
+                secondsEl.classList.add('text-red-600', 'scale-110');
+                fireworksIntensity = 0.3;
+                messageEl.innerHTML = '<p class="text-xl md:text-2xl text-red-500 font-bold animate-pulse">即将到来...</p>';
+            }
+        }
+
+        function showNewYearCelebration() {
+            overlay.style.opacity = '1';
+            overlay.style.pointerEvents = 'auto';
+            overlayContent.classList.remove('scale-50');
+            overlayContent.classList.add('scale-100');
+            fireworksIntensity = 0.8;
+            messageEl.innerHTML = '<p class="text-xl md:text-2xl text-yellow-400 font-bold">新年快乐!</p>';
+        }
+
+        setInterval(updateCountdown, 1000);
+        updateCountdown();
+
+        /* --- 2. 烟花 Canvas 逻辑 --- */
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        
+        // 修正移动端尺寸获取
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        class Particle {
+            constructor(x, y, color, velocity) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.velocity = velocity;
+                this.alpha = 1;
+                this.friction = 0.96;
+                this.gravity = 0.05;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            update() {
+                this.velocity.x *= this.friction;
+                this.velocity.y *= this.friction;
+                this.velocity.y += this.gravity;
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= 0.01;
+            }
+        }
+
+        class Firework {
+            constructor(x, y, targetY, color) {
+                this.x = x;
+                this.y = y;
+                this.targetY = targetY;
+                this.color = color;
+                this.velocity = { x: 0, y: -Math.random() * 3 - 8 };
+                this.particles = [];
+                this.exploded = false;
+            }
+
+            draw() {
+                if (!this.exploded) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                } else {
+                    this.particles.forEach(p => p.draw());
+                }
+            }
+
+            update() {
+                if (!this.exploded) {
+                    this.y += this.velocity.y;
+                    if (this.y <= this.targetY || this.velocity.y >= 0) {
+                        this.explode();
+                    }
+                } else {
+                    this.particles.forEach((p, index) => {
+                        p.update();
+                        if (p.alpha <= 0) {
+                            this.particles.splice(index, 1);
+                        }
+                    });
+                }
+            }
+
+            explode() {
+                this.exploded = true;
+                for (let i = 0; i < 50; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 5 + 1;
+                    const velocity = {
+                        x: Math.cos(angle) * speed,
+                        y: Math.sin(angle) * speed
+                    };
+                    this.particles.push(new Particle(this.x, this.y, this.color, velocity));
+                }
+            }
+        }
+
+        let fireworks = [];
+
+        function animate() {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+            ctx.fillRect(0, 0, width, height);
+
+            if (Math.random() < fireworksIntensity) { 
+                const x = Math.random() * width;
+                const y = height;
+                const targetY = Math.random() * height / 2;
+                const colors = ['#FFD700', '#FF4500', '#00BFFF', '#FF69B4', '#7FFF00', '#FFFFFF'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                fireworks.push(new Firework(x, y, targetY, color));
+            }
+
+            fireworks.forEach((fw, index) => {
+                fw.update();
+                fw.draw();
+                if (fw.exploded && fw.particles.length === 0) {
+                    fireworks.splice(index, 1);
+                }
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // 统一处理点击和触摸
+        function createFireworkAt(x, y) {
+             const colors = ['#FFD700', '#FF4500', '#00BFFF', '#FF69B4'];
+             const color = colors[Math.floor(Math.random() * colors.length)];
+             const fw = new Firework(x, window.innerHeight, y, color);
+             fw.exploded = true;
+             fw.x = x;
+             fw.y = y;
+             for (let i = 0; i < 60; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 8 + 2; 
+                const velocity = {
+                    x: Math.cos(angle) * speed,
+                    y: Math.sin(angle) * speed
+                };
+                fw.particles.push(new Particle(x, y, color, velocity));
+            }
+            fireworks.push(fw);
+        }
+
+        window.addEventListener('click', (e) => {
+            createFireworkAt(e.clientX, e.clientY);
+        });
+
+        // 增加触摸支持
+        window.addEventListener('touchstart', (e) => {
+            // 阻止默认行为（如缩放或滚动），确保体验流畅，但要注意不要拦截所有操作
+            // e.preventDefault(); 
+            for (let i = 0; i < e.touches.length; i++) {
+                createFireworkAt(e.touches[i].clientX, e.touches[i].clientY);
+            }
+        }, {passive: false});
+
+    </script>
+</body>
+</html>
